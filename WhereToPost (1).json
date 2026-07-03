@@ -1,0 +1,441 @@
+{
+  "name": "WhereToPost",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Reddit Subreddit Finder",
+        "formDescription": "Enter your content niche to find eligible subreddits",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "niche",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "username",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8d666640-7cb8-4db2-8419-43221beac8d2",
+      "name": "What niche to search?",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        16
+      ],
+      "webhookId": "c0d0bfc6-6ca2-4d0e-8011-42ebf024cca5"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/easyapi~reddit-communities-search-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"query\": $json.niche, \"safeSearch\": \"0\", \"maxItems\": 10 } }}",
+        "options": {}
+      },
+      "id": "02b6665e-bea4-4e1e-a3c4-abd61f0eb99f",
+      "name": "Search Reddit Directory (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        16
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "FQ50h0It1jFFR5bg",
+          "name": "Apify Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const itemsData = items || [];\nconst subs = new Set();\n\nfor (const item of itemsData) {\n  let name = item.json.name || item.json.displayName || item.json.display_name || item.json.subreddit || item.json.subredditName || item.json.communityName || item.json.title;\n  if (name) {\n    let sub = name.toLowerCase().trim();\n    if (sub.startsWith('r/')) {\n      sub = sub.substring(2);\n    }\n    if (sub.startsWith('u_') || sub.startsWith('u/')) {\n      continue;\n    }\n    if (sub && !['onlyfansadvice', 'onlyfans', 'onlyfanspromo', 'creatorsadvice'].includes(sub)) {\n      subs.add(sub);\n    }\n  }\n}\n\nconst arr = Array.from(subs);\nif (arr.length === 0) {\n  return [{ json: { no_results: true } }];\n}\n\nreturn arr.map(sub => ({\n  json: { subreddit: sub }\n}));"
+      },
+      "id": "5d9bc6f3-94b6-4de2-bdda-2cf39d68f470",
+      "name": "Extract Directory Subs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.no_results }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f64e3541-f2d5-4d57-9734-fa7344ab6be3",
+      "name": "Any Subs Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        672,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { data: [] } }];"
+      },
+      "id": "6aa383bc-24ae-4ec9-82be-094fb9b3cd34",
+      "name": "Empty Results Helper",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = items[0].json.data || [];\n\nconst eligible = results.filter(r => r.classification === 'ELIGIBLE');\nconst needsVerif = results.filter(r => r.classification === 'NEEDS_VERIFICATION');\nconst avoid = results.filter(r => r.classification === 'AVOID' || r.classification === 'NOT_ELIGIBLE');\n\nlet msg = '📋 Subreddit Research Report\\n\\n';\n\nif (eligible.length > 0) {\n  msg += '✅ ELIGIBLE for you (' + eligible.length + '):\\n';\n  eligible.slice(0, 8).forEach(r => msg += '  r/' + r.subreddit + ' - ' + r.reason + '\\n');\n  msg += '\\n';\n}\n\nif (needsVerif.length > 0) {\n  msg += '⚠️ NEEDS VERIFICATION (' + needsVerif.length + '):\\n';\n  needsVerif.slice(0, 4).forEach(r => msg += '  r/' + r.subreddit + ' - ' + r.reason + '\\n');\n  msg += '\\n';\n}\n\nif (avoid.length > 0) {\n  msg += '❌ AVOID (' + avoid.length + '):\\n';\n  avoid.slice(0, 4).forEach(r => msg += '  r/' + r.subreddit + ' - ' + r.reason + '\\n');\n}\n\nif (eligible.length === 0 && needsVerif.length === 0 && avoid.length === 0) {\n  msg = '📋 Subreddit Research Report\\n\\nNo subreddits found for your niche. Try a broader search term!';\n}\n\nreturn [{ json: { message: msg } }];"
+      },
+      "id": "879b1ec1-9764-4265-a566-aa0a6c979cef",
+      "name": "Build Research Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => ({\n  json: {\n    endpoint: 'rules',\n    rules_subreddit: item.json.subreddit\n  }\n}));"
+      },
+      "id": "eee646c1-30aa-4cb3-a49b-800c51177686",
+      "name": "Prepare Sub Info Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/red_crawler~reddit-subreddits-v2/run-sync-get-dataset-item",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "e6e582b2-6ad8-441a-be68-46dc977cf081",
+      "name": "Get Sub Info (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        -80
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "FQ50h0It1jFFR5bg",
+          "name": "Apify Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const sub = item.json || {};\n  const name = sub.subreddit || '';\n  const info = sub.subredditInfoByName || {};\n  const rulesArray = info.rules || [];\n  const rulesText = JSON.stringify(rulesArray).toLowerCase();\n\n  const signals = {\n    subreddit: name,\n    requires_verification: rulesText.includes('verification') || rulesText.includes('verified'),\n    requires_min_karma: rulesText.includes('karma'),\n    requires_min_account_age: rulesText.includes('account age') || rulesText.includes('age'),\n    no_self_promo: rulesText.includes('no promo') || rulesText.includes('no self-promo') || rulesText.includes('no onlyfans') || rulesText.includes('no nsfw'),\n    rules: rulesText\n  };\n\n  return { json: signals };\n});"
+      },
+      "id": "25391234-598f-4b7c-8328-0c6108bafd56",
+      "name": "Parse Sub Rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "4a0969fc-2c9c-4230-b696-e379d4841544",
+      "name": "Aggregate Results",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "ad6d7b4d-4c38-4868-b309-e606e6fa77f8",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2688,
+        16
+      ],
+      "webhookId": "84e78f22-193c-4f48-a9ef-3e4e9ae51b4b",
+      "credentials": {
+        "telegramApi": {
+          "id": "sjVQ5aSoIFEZDVSb",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nlet userKarma = 0;\ntry {\n  const profileItems = $('Get Creator Profile (Public JSON)').all();\n  if (profileItems && profileItems.length > 0 && profileItems[0].json) {\n     userKarma = (profileItems[0].json.postKarma || 0) + (profileItems[0].json.commentKarma || 0);\n  }\n} catch (e) {}\n\nreturn items.map(item => {\n  const rules = item.json.rules || '';\n  const sub = item.json.subreddit || '';\n  const automodKarma = item.json.automod_karma_req;\n  const automodAge = item.json.automod_age_req;\n  const automodHasKarma = item.json.automod_has_karma;\n  \n  let classification = 'ELIGIBLE';\n  let reason = 'No restrictions found.';\n  \n  const avoidKeywords = ['no onlyfans', 'no paywalls', 'no paywall', 'no selling', 'no self-promo', 'no self promotion', 'no nsfw', 'sfw only', 'no adult', 'no porn', 'no explicit', 'nsfw content', 'is prohibited', 'for profit'];\n  const verifKeywords = ['verification required', 'must be verified', 'verified members', 'karma requirement', 'minimum karma', 'account age', 'must be approved'];\n  \n  if (avoidKeywords.some(k => rules.includes(k))) {\n    classification = 'AVOID';\n    reason = 'Rules explicitly ban promotional or adult content.';\n  } else if (automodKarma) {\n    if (userKarma >= automodKarma) {\n       classification = 'ELIGIBLE';\n       reason = `User karma (${userKarma}) meets subreddit requirement (${automodKarma}).`;\n    } else {\n       classification = 'AVOID';\n       reason = `User karma (${userKarma}) is below subreddit requirement (${automodKarma}).`;\n    }\n  } else if (verifKeywords.some(k => rules.includes(k)) || automodHasKarma || automodAge) {\n    classification = 'NEEDS_VERIFICATION';\n    reason = 'Requires karma or account age verification before posting.';\n  }\n  \n  return { json: { subreddit: sub, classification, reason, user_karma: userKarma, req_karma: automodKarma } };\n});\n"
+      },
+      "id": "b9a18e27-1d63-4828-b381-91d6511316a4",
+      "name": "Classify Sub",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://api.scraperapi.com/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "=https://api.pullpush.io/reddit/search/comment/?author=AutoModerator&subreddit={{ $json.subreddit }}&size=25"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6a6230c9-b8aa-4fe5-8988-8fcfac671b86",
+      "name": "Get AutoMod History",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        -80
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "KDbvegFrytmarhLz",
+          "name": "Scraper"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map((item, index) => {\n    // Grab the matching original subreddit data from earlier in the workflow\n    const prevNodeData = $('Parse Sub Rules').all();\n    const prevData = prevNodeData[index] ? prevNodeData[index].json : {};\n    \n    // Grab the automod comments for this specific item in the loop\n    const commentsData = item.json?.data || [];\n    const comments = commentsData.map(c => c.body || '').join(' ').toLowerCase();\n    \n    // Check for karma/age keywords\n    const hasKarmaReq = comments.includes('karma');\n    const hasAgeReq = comments.includes('days old') || comments.includes('account age') || comments.includes('new account');\n    \n    // Extract the actual numbers if they exist\n    const karmaMatch = comments.match(/(\\d+)\\s*(?:comment\\s*)?karma/);\n    const ageMatch = comments.match(/(\\d+)\\s*days?\\s*old/);\n    \n    return {\n        json: {\n            ...prevData,\n            automod_karma_req: karmaMatch ? parseInt(karmaMatch[1]) : null,\n            automod_age_req: ageMatch ? parseInt(ageMatch[1]) : null,\n            automod_has_karma: hasKarmaReq,\n            automod_has_age: hasAgeReq\n        }\n    };\n});"
+      },
+      "id": "c6c2e3c2-c4bb-451b-bd89-f1032fa0473d",
+      "name": "Parse AutoMod Comments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        -80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "What niche to search?": {
+      "main": [
+        [
+          {
+            "node": "Search Reddit Directory (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Reddit Directory (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Extract Directory Subs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Directory Subs": {
+      "main": [
+        [
+          {
+            "node": "Any Subs Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Subs Found?": {
+      "main": [
+        [
+          {
+            "node": "Empty Results Helper",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Sub Info Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Empty Results Helper": {
+      "main": [
+        [
+          {
+            "node": "Build Research Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Research Report": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Sub Info Request": {
+      "main": [
+        [
+          {
+            "node": "Get Sub Info (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sub Info (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Parse Sub Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Sub Rules": {
+      "main": [
+        [
+          {
+            "node": "Get AutoMod History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Results": {
+      "main": [
+        [
+          {
+            "node": "Build Research Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Sub": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get AutoMod History": {
+      "main": [
+        [
+          {
+            "node": "Parse AutoMod Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AutoMod Comments": {
+      "main": [
+        [
+          {
+            "node": "Classify Sub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "8158ef4a-cf83-4f43-a137-a080b6c821b4",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "f4fa981c19ecacb19d138f1ae152a267fb5170a9a271b6ce9dce2c9574511f66"
+  },
+  "id": "BJmomXnwd7P1Fwam",
+  "tags": []
+}
